@@ -50,7 +50,7 @@ function Pets() {
     return `${ageNum} ${ageNum === 1 ? 'year' : 'years'}`;
   };
 
-  // ✅ Check if user is logged in
+  //  Check if user is logged in
   const isUserLoggedIn = () => {
     const token = sessionStorage.getItem('token');
     return !!token;
@@ -69,7 +69,7 @@ function Pets() {
     try {
       setLoading(true);
       
-      // ✅ Use the new public endpoint - no token required
+      //  Use the new public endpoint - no token required
       const response = await getApprovedPetsAPI();
       
       if (response.data.success) {
@@ -117,7 +117,7 @@ function Pets() {
     return matchesCategory && matchesSearch;
   });
 
-  // ✅ Handle adopt button click with login check
+  //  Handle adopt button click with login check
   const handleAdoptClick = (pet) => {
     // Check if user is logged in
     if (!isUserLoggedIn()) {

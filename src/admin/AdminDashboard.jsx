@@ -4,9 +4,11 @@ import {
   Shield, LogOut, PawPrint, Clock, CheckCircle, XCircle, 
   Eye, Search, AlertCircle, TrendingUp, Users,
   Calendar, Mail, Phone, MapPin, Trash2, UserCheck,
-  Heart, Package, Image as ImageIcon, FileText, Plus
+  Heart, Package, Image as ImageIcon, FileText, Plus,
+  ShoppingBag, Tag, Edit, ToggleLeft, ToggleRight, DollarSign
 } from 'lucide-react';
 import { getAllRegistrationsAPI, updateRegistrationStatusAPI } from "../services/allAPI";
+import { getAllProductsAPI, permanentDeleteProductAPI, updateProductAPI, updateProductStockAPI } from "../services/allAPI";
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -23,6 +25,19 @@ function AdminDashboard() {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
+  // Products state
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [productFilter, setProductFilter] = useState('all');
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState(null);
+  const [editingStock, setEditingStock] = useState(null);
+  const [newStockValue, setNewStockValue] = useState('');
+  const [updatingStock, setUpdatingStock] = useState(false);
+  const [productStats, setProductStats] = useState({ total: 0, inStock: 0, outOfStock: 0, categories: 0 });
 
   const [stats, setStats] = useState({
     total: 0,
@@ -47,6 +62,7 @@ function AdminDashboard() {
       setToken(savedToken);
       setAdmin(user);
       fetchRegistrations(savedToken);
+      fetchProducts(savedToken);
     } else {
       toast.warning('Please login as admin');
       setTimeout(() => navigate('/login'), 2000);
@@ -75,6 +91,81 @@ function AdminDashboard() {
       setLoading(false);
     }
   };
+
+  const fetchProducts = async (authToken) => {
+    setProductsLoading(true);
+    try {
+      const response = await getAllProductsAPI();
+      if (response.status === 200) {
+        const prods = response.data.products || [];
+        setProducts(prods);
+        const cats = new Set(prods.map(p => p.category)).size;
+        setProductStats({
+          total: prods.length,
+          inStock: prods.filter(p => p.inStock).length,
+          outOfStock: prods.filter(p => !p.inStock).length,
+          categories: cats
+        });
+      }
+    } catch (error) {
+      toast.error('Failed to load products');
+    } finally {
+      setProductsLoading(false);
+    }
+  };
+
+  const handleDeleteProduct = async (productId, productName) => {
+    if (!window.confirm(`Permanently delete "${productName}"? This cannot be undone.`)) return;
+    setDeletingProductId(productId);
+    try {
+      const response = await permanentDeleteProductAPI(productId, token);
+      if (response.status === 200) {
+        toast.success(`"${productName}" deleted!`);
+        setShowProductModal(false);
+        await fetchProducts(token);
+      }
+    } catch (error) {
+      toast.error('Failed to delete product');
+    } finally {
+      setDeletingProductId(null);
+    }
+  };
+
+  const handleUpdateStock = async (productId) => {
+    const val = Number(newStockValue);
+    if (isNaN(val) || val < 0) { toast.error('Enter a valid stock number'); return; }
+    setUpdatingStock(true);
+    try {
+      await updateProductStockAPI(productId, val, token);
+      toast.success('Stock updated!');
+      setEditingStock(null);
+      setNewStockValue('');
+      await fetchProducts(token);
+      // also update the modal product if open
+      if (selectedProduct && selectedProduct._id === productId) {
+        setSelectedProduct(prev => ({ ...prev, stock: val, inStock: val > 0 }));
+      }
+    } catch (error) {
+      toast.error('Failed to update stock');
+    } finally {
+      setUpdatingStock(false);
+    }
+  };
+
+  const filteredProducts = products.filter(p => {
+    const matchesFilter =
+      productFilter === 'all' ||
+      (productFilter === 'inStock' && p.inStock) ||
+      (productFilter === 'outOfStock' && !p.inStock) ||
+      p.category === productFilter;
+    const matchesSearch = productSearch === '' ||
+      p.productName.toLowerCase().includes(productSearch.toLowerCase()) ||
+      (p.brand || '').toLowerCase().includes(productSearch.toLowerCase()) ||
+      p.category.toLowerCase().includes(productSearch.toLowerCase());
+    return matchesFilter && matchesSearch;
+  });
+
+  const productCategories = [...new Set(products.map(p => p.category))];
 
   const handleStatusUpdate = async (registrationId, newStatus) => {
     if (!window.confirm(`${newStatus} this registration?`)) return;
@@ -247,17 +338,21 @@ function AdminDashboard() {
 
           {/* Tabs */}
           <div className="flex flex-wrap gap-4 mb-8 bg-slate-800/50 backdrop-blur-sm p-2 rounded-2xl border-2 border-purple-500/30">
-            <button onClick={() => setActiveTab('registrations')} className={`flex-1 min-w-[180px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'registrations' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
+            <button onClick={() => setActiveTab('registrations')} className={`flex-1 min-w-[150px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'registrations' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
               <PawPrint className="w-5 h-5" />
               Pet Registrations
             </button>
-            <button onClick={() => setActiveTab('owners')} className={`flex-1 min-w-[180px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'owners' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
+            <button onClick={() => setActiveTab('owners')} className={`flex-1 min-w-[150px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'owners' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
               <UserCheck className="w-5 h-5" />
               Pet Owners ({stats.owners})
             </button>
-            <button onClick={() => setActiveTab('adopted')} className={`flex-1 min-w-[180px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'adopted' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
+            <button onClick={() => setActiveTab('adopted')} className={`flex-1 min-w-[150px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'adopted' ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg' : 'bg-slate-700/50 text-purple-200 hover:bg-slate-700'}`}>
               <Heart className="w-5 h-5" />
               Adopted ({stats.adopted})
+            </button>
+            <button onClick={() => setActiveTab('products')} className={`flex-1 min-w-[150px] px-6 py-4 rounded-xl font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'products' ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-lg' : 'bg-slate-700/50 text-cyan-200 hover:bg-slate-700'}`}>
+              <ShoppingBag className="w-5 h-5" />
+              Products ({productStats.total})
             </button>
           </div>
 
@@ -525,9 +620,332 @@ function AdminDashboard() {
               )}
             </div>
           )}
-        </div>
 
-        {/* Details Modal */}
+          {/* ── Products Tab ─────────────────────────────────────────────────── */}
+          {activeTab === 'products' && (
+          <div className="space-y-6">
+
+            {/* Product Stats Row */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-cyan-500/30 p-5">
+                <ShoppingBag className="w-7 h-7 text-cyan-400 mb-2" />
+                <h3 className="text-3xl font-bold text-white">{productStats.total}</h3>
+                <p className="text-cyan-200 text-sm">Total Products</p>
+              </div>
+              <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-green-500/30 p-5">
+                <CheckCircle className="w-7 h-7 text-green-400 mb-2" />
+                <h3 className="text-3xl font-bold text-white">{productStats.inStock}</h3>
+                <p className="text-green-200 text-sm">In Stock</p>
+              </div>
+              <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-red-500/30 p-5">
+                <XCircle className="w-7 h-7 text-red-400 mb-2" />
+                <h3 className="text-3xl font-bold text-white">{productStats.outOfStock}</h3>
+                <p className="text-red-200 text-sm">Out of Stock</p>
+              </div>
+              <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-yellow-500/30 p-5">
+                <Tag className="w-7 h-7 text-yellow-400 mb-2" />
+                <h3 className="text-3xl font-bold text-white">{productStats.categories}</h3>
+                <p className="text-yellow-200 text-sm">Categories</p>
+              </div>
+            </div>
+
+            {/* Search + Filter */}
+            <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-cyan-500/30 p-6">
+              <div className="flex flex-col md:flex-row gap-4">
+                <div className="flex-1 relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400 w-5 h-5" />
+                  <input
+                    type="text"
+                    placeholder="Search by name, brand, category..."
+                    value={productSearch}
+                    onChange={e => setProductSearch(e.target.value)}
+                    className="w-full pl-12 pr-4 py-3 bg-slate-700/50 border-2 border-cyan-500/30 rounded-xl focus:outline-none focus:border-cyan-400 text-white"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {['all', 'inStock', 'outOfStock', ...productCategories].map(f => (
+                    <button
+                      key={f}
+                      onClick={() => setProductFilter(f)}
+                      className={`px-4 py-3 rounded-xl font-bold transition-all capitalize text-sm ${productFilter === f ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-lg' : 'bg-slate-700/50 text-cyan-200 hover:bg-slate-700'}`}
+                    >
+                      {f === 'inStock' ? 'In Stock' : f === 'outOfStock' ? 'Out of Stock' : f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Add Product Button + Title */}
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                <ShoppingBag className="w-6 h-6 text-cyan-400" />
+                Products ({filteredProducts.length})
+              </h2>
+              <button
+                onClick={() => navigate('/productreg')}
+                className="px-5 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-xl font-bold flex items-center gap-2 hover:shadow-xl hover:shadow-cyan-500/30 transition-all"
+              >
+                <Plus className="w-5 h-5" /> Add New Product
+              </button>
+            </div>
+
+            {/* Loading */}
+            {productsLoading && (
+              <div className="flex justify-center py-16">
+                <div className="w-14 h-14 border-4 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin" />
+              </div>
+            )}
+
+            {/* Empty state */}
+            {!productsLoading && filteredProducts.length === 0 && (
+              <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-cyan-500/30 p-16 text-center">
+                <ShoppingBag className="w-20 h-20 text-cyan-400/40 mx-auto mb-4" />
+                <h3 className="text-2xl font-bold text-white mb-2">No products found</h3>
+                <p className="text-cyan-200">Try a different search or filter.</p>
+              </div>
+            )}
+
+            {/* Product Cards Grid */}
+            {!productsLoading && filteredProducts.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredProducts.map(product => (
+                  <div key={product._id} className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border-2 border-cyan-500/20 hover:border-cyan-500/50 transition-all overflow-hidden group">
+
+                    {/* Product Image */}
+                    <div className="relative h-48 bg-slate-700/50 overflow-hidden">
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt={product.productName}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          onError={e => { e.target.style.display = 'none'; }}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <ImageIcon className="w-16 h-16 text-cyan-400/30" />
+                        </div>
+                      )}
+                      {/* Stock badge */}
+                      <div className="absolute top-3 right-3">
+                        <span className={`px-3 py-1 rounded-lg text-xs font-bold backdrop-blur-sm border ${product.inStock ? 'bg-green-500/80 border-green-500 text-white' : 'bg-red-500/80 border-red-500 text-white'}`}>
+                          {product.inStock ? '✓ In Stock' : '✗ Out of Stock'}
+                        </span>
+                      </div>
+                      {/* Category badge */}
+                      <div className="absolute top-3 left-3">
+                        <span className="px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500/80 border border-cyan-500 text-white backdrop-blur-sm">
+                          {product.category}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Product Info */}
+                    <div className="p-5">
+                      <h3 className="text-lg font-bold text-white mb-1 truncate">{product.productName}</h3>
+                      {product.brand && <p className="text-cyan-300 text-sm mb-3">{product.brand}</p>}
+
+                      <div className="grid grid-cols-2 gap-2 mb-4">
+                        <div className="bg-slate-700/50 rounded-lg p-2.5">
+                          <p className="text-cyan-300 text-xs mb-0.5">Price</p>
+                          <p className="text-white font-bold">${product.price.toFixed(2)}</p>
+                        </div>
+                        <div className="bg-slate-700/50 rounded-lg p-2.5">
+                          <p className="text-cyan-300 text-xs mb-0.5">Stock</p>
+                          {editingStock === product._id ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min="0"
+                                value={newStockValue}
+                                onChange={e => setNewStockValue(e.target.value)}
+                                className="w-14 bg-slate-600 text-white text-xs rounded px-1 py-0.5 border border-cyan-500/50 focus:outline-none"
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => handleUpdateStock(product._id)}
+                                disabled={updatingStock}
+                                className="text-green-400 hover:text-green-300 text-xs font-bold"
+                              >
+                                {updatingStock ? '...' : '✓'}
+                              </button>
+                              <button onClick={() => setEditingStock(null)} className="text-red-400 hover:text-red-300 text-xs">✗</button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <p className="text-white font-bold">{product.stock}</p>
+                              <button
+                                onClick={() => { setEditingStock(product._id); setNewStockValue(String(product.stock)); }}
+                                className="text-cyan-400 hover:text-cyan-300 ml-1"
+                              >
+                                <Edit className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {product.description && (
+                        <p className="text-slate-400 text-sm mb-4 line-clamp-2">{product.description}</p>
+                      )}
+
+                      {/* Action Buttons */}
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => { setSelectedProduct(product); setShowProductModal(true); }}
+                          className="flex-1 px-3 py-2 bg-cyan-500/20 border-2 border-cyan-500/30 text-cyan-400 rounded-xl hover:bg-cyan-500/30 transition-all flex items-center justify-center gap-1.5 font-bold text-sm"
+                        >
+                          <Eye className="w-4 h-4" /> Details
+                        </button>
+                        <button
+                          onClick={() => handleDeleteProduct(product._id, product.productName)}
+                          disabled={deletingProductId === product._id}
+                          className="px-3 py-2 bg-red-500/20 border-2 border-red-500/30 text-red-400 rounded-xl hover:bg-red-500 hover:text-white transition-all flex items-center gap-1.5 font-bold text-sm"
+                        >
+                          {deletingProductId === product._id
+                            ? <div className="w-4 h-4 border-2 border-red-400/20 border-t-red-400 rounded-full animate-spin" />
+                            : <Trash2 className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        </div>{/* end container mx-auto max-w-7xl */}
+
+        {/* ── Product Detail Modal ──────────────────────────────────────────── */}
+        {showProductModal && selectedProduct && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="bg-slate-800 rounded-2xl border-2 border-cyan-500/30 max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="sticky top-0 bg-slate-800 border-b-2 border-cyan-500/30 p-6 flex items-center justify-between z-10">
+                <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                  <ShoppingBag className="w-6 h-6 text-cyan-400" />
+                  Product Details
+                </h2>
+                <button onClick={() => setShowProductModal(false)} className="p-2 hover:bg-slate-700 rounded-xl transition-all">
+                  <XCircle className="w-6 h-6 text-cyan-400" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-6">
+                {/* Image */}
+                {selectedProduct.image && (
+                  <img
+                    src={selectedProduct.image}
+                    alt={selectedProduct.productName}
+                    className="w-full h-64 object-cover rounded-2xl border-2 border-cyan-500/20"
+                    onError={e => { e.target.style.display = 'none'; }}
+                  />
+                )}
+
+                {/* Status Banner */}
+                <div className={`p-4 rounded-xl border-2 flex items-center gap-3 ${selectedProduct.inStock ? 'bg-green-500/10 border-green-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
+                  {selectedProduct.inStock
+                    ? <CheckCircle className="w-6 h-6 text-green-400 flex-shrink-0" />
+                    : <XCircle className="w-6 h-6 text-red-400 flex-shrink-0" />}
+                  <div>
+                    <p className={`font-bold text-lg ${selectedProduct.inStock ? 'text-green-400' : 'text-red-400'}`}>
+                      {selectedProduct.inStock ? 'In Stock' : 'Out of Stock'}
+                    </p>
+                    <p className="text-slate-300 text-sm">{selectedProduct.stock} units available</p>
+                  </div>
+                </div>
+
+                {/* Core Info Grid */}
+                <div>
+                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                    <Package className="w-5 h-5 text-cyan-400" /> Product Information
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {[
+                      { label: 'Product Name', value: selectedProduct.productName, icon: <ShoppingBag className="w-4 h-4" /> },
+                      { label: 'Brand', value: selectedProduct.brand || 'N/A', icon: <Tag className="w-4 h-4" /> },
+                      { label: 'Category', value: selectedProduct.category, icon: <Tag className="w-4 h-4" /> },
+                      { label: 'Price', value: `$${selectedProduct.price.toFixed(2)}`, icon: <DollarSign className="w-4 h-4" /> },
+                    ].map(({ label, value, icon }) => (
+                      <div key={label} className="bg-slate-700/50 rounded-xl p-4 border-2 border-cyan-500/10">
+                        <p className="text-cyan-300 text-sm mb-1 flex items-center gap-2">{icon}{label}</p>
+                        <p className="text-white font-bold text-lg">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Stock Management */}
+                <div>
+                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                    <Edit className="w-5 h-5 text-cyan-400" /> Update Stock
+                  </h3>
+                  <div className="bg-slate-700/50 rounded-xl p-4 border-2 border-cyan-500/10 flex items-center gap-4">
+                    <div className="flex-1">
+                      <p className="text-cyan-300 text-sm mb-1">Current Stock</p>
+                      <p className="text-white font-bold text-2xl">{selectedProduct.stock} units</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="New stock"
+                        value={editingStock === selectedProduct._id ? newStockValue : ''}
+                        onChange={e => { setEditingStock(selectedProduct._id); setNewStockValue(e.target.value); }}
+                        className="w-28 bg-slate-600 text-white rounded-xl px-3 py-2 border-2 border-cyan-500/30 focus:outline-none focus:border-cyan-400"
+                      />
+                      <button
+                        onClick={() => handleUpdateStock(selectedProduct._id)}
+                        disabled={updatingStock || !newStockValue}
+                        className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-xl font-bold hover:shadow-lg disabled:opacity-50 transition-all"
+                      >
+                        {updatingStock ? 'Saving...' : 'Update'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Description */}
+                {selectedProduct.description && (
+                  <div>
+                    <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-cyan-400" /> Description
+                    </h3>
+                    <div className="bg-slate-700/50 rounded-xl p-4 border-2 border-cyan-500/10">
+                      <p className="text-slate-300 leading-relaxed">{selectedProduct.description}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Metadata */}
+                <div>
+                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                    <Calendar className="w-5 h-5 text-yellow-400" /> Timeline
+                  </h3>
+                  <div className="bg-slate-700/50 rounded-xl p-4 border-2 border-purple-500/20 space-y-2 text-purple-200 text-sm">
+                    <p><span className="font-semibold">Product ID:</span> <code className="bg-slate-800 px-2 py-0.5 rounded text-xs">{selectedProduct._id}</code></p>
+                    <p><span className="font-semibold">Added:</span> {new Date(selectedProduct.createdAt).toLocaleString()}</p>
+                    <p><span className="font-semibold">Last Updated:</span> {new Date(selectedProduct.updatedAt).toLocaleString()}</p>
+                  </div>
+                </div>
+
+                {/* Delete Button */}
+                <div className="pt-4 border-t-2 border-cyan-500/20">
+                  <button
+                    onClick={() => handleDeleteProduct(selectedProduct._id, selectedProduct.productName)}
+                    disabled={deletingProductId === selectedProduct._id}
+                    className="w-full px-6 py-4 bg-red-500/20 border-2 border-red-500 text-red-400 rounded-xl hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-2 font-bold text-lg"
+                  >
+                    {deletingProductId === selectedProduct._id
+                      ? <><div className="w-5 h-5 border-2 border-red-400/20 border-t-red-400 rounded-full animate-spin" /> Deleting...</>
+                      : <><Trash2 className="w-5 h-5" /> Permanently Delete Product</>}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Details Modal (Pet) */}
         {showDetailsModal && selectedRegistration && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
             <div className="bg-slate-800 rounded-2xl border-2 border-purple-500/30 max-w-5xl w-full max-h-[90vh] overflow-y-auto">

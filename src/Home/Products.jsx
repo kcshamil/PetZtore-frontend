@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { FaShoppingCart, FaStar, FaHeart, FaPlus, FaMinus, FaCheck, FaTimes, FaFilter, FaSpinner, FaLock } from "react-icons/fa";
+import { FaShoppingCart, FaStar, FaHeart, FaPlus, FaMinus, FaCheck, FaTimes, FaFilter, FaSpinner, FaLock, FaClipboardList } from "react-icons/fa";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import { getAllProductsAPI } from "../services/allAPI";
@@ -224,9 +224,29 @@ function Products() {
             <h1 className="text-5xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 mb-6 animate-gradient">
               Pet Store 🐾
             </h1>
-            <p className="text-purple-200 text-xl max-w-2xl mx-auto">
+            <p className="text-purple-200 text-xl max-w-2xl mx-auto mb-8">
               Everything your furry friends need! Browse our premium collection of pet products.
             </p>
+            {/* Top Action Buttons */}
+            <div className="flex items-center justify-center gap-4">
+              <button
+                onClick={() => navigate('/my-orders')}
+                className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white px-6 py-3 rounded-xl font-bold hover:shadow-2xl hover:shadow-indigo-500/50 transform hover:scale-105 transition-all duration-300"
+              >
+                <FaClipboardList /> My Orders
+              </button>
+              <button
+                onClick={() => setShowCart(true)}
+                className="relative inline-flex items-center gap-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white px-6 py-3 rounded-xl font-bold hover:shadow-2xl hover:shadow-purple-500/50 transform hover:scale-105 transition-all duration-300"
+              >
+                <FaShoppingCart /> Cart
+                {cart.length > 0 && (
+                  <span className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center text-xs font-black border-2 border-slate-900">
+                    {cart.reduce((sum, item) => sum + item.quantity, 0)}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Filter Section */}
@@ -252,18 +272,6 @@ function Products() {
             </div>
           </div>
 
-          {/* Cart Button (Fixed Position) */}
-          <button 
-            onClick={() => setShowCart(true)}
-            className="fixed bottom-8 right-8 w-16 h-16 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full shadow-2xl hover:shadow-purple-500/50 flex items-center justify-center transform hover:scale-110 transition-all duration-300 z-40"
-          >
-            <FaShoppingCart className="text-2xl" />
-            {cart.length > 0 && (
-              <span className="absolute -top-2 -right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center text-sm font-bold border-4 border-slate-900">
-                {cart.length}
-              </span>
-            )}
-          </button>
 
           {/* Products Grid */}
           {filteredProducts.length === 0 ? (
