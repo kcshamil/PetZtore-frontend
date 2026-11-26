@@ -1,4 +1,4 @@
-const serverURL = "https://petzone-backend.onrender.com"
+const serverURL = "https://pet-zone-backend.vercel.app/"
 
 
 export default serverURL
